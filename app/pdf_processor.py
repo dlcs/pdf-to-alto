@@ -66,6 +66,12 @@ class PDFProcessor:
             self._generate_alto(target_file, work_folder)
             self._upload_to_s3()
             return True
+        except subprocess.CalledProcessError as cpe:
+            stderr = cpe.stderr.decode(errors="replace").strip() if cpe.stderr else "<empty>"
+            logger.error(
+                f"Error extracting ALTO from PDF: {traceback.format_exc()}pdfalto stderr: {stderr}"
+            )
+            return False
         except Exception:
             e = traceback.format_exc()
             logger.error(f"Error extracting ALTO from PDF: {e}")

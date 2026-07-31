@@ -1,5 +1,5 @@
 {
-  "pdfLocation": "https://www.hq.nasa.gov/alsj/a17/A17_FlightPlan.pdf",
-  "pdfIdentifier": "a17_flightplan",
-  "outputLocation": "s3://pdf-to-alto/a17_flightplan_alto"
+  "pdfLocation": "https://ontheline.trincoll.edu/images/bookdown/sample-local-pdf.pdf",
+  "pdfIdentifier": "trinity_college",
+  "outputLocation": "s3://pdf-to-alto/trinity_college_alto"
 }
