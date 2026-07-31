@@ -6,7 +6,12 @@ from logzero import logger
 
 from app.aws_factory import get_aws_resource, get_aws_client
 from app.pdf_processor import PDFProcessor, generate_guid
-from app.settings import INCOMING_QUEUE, PRIORITY_QUEUE, MONITOR_SLEEP_SECS, COMPLETED_TOPIC_ARN
+from app.settings import (
+    INCOMING_QUEUE,
+    PRIORITY_QUEUE,
+    MONITOR_SLEEP_SECS,
+    COMPLETED_TOPIC_ARN,
+)
 from app.signal_handler import SignalHandler
 
 sqs = get_aws_resource("sqs")
@@ -15,7 +20,9 @@ sns = get_aws_client("sns")
 
 def start_monitoring():
     incoming_queue = sqs.get_queue_by_name(QueueName=INCOMING_QUEUE)
-    priority_queue = sqs.get_queue_by_name(QueueName=PRIORITY_QUEUE) if PRIORITY_QUEUE else None
+    priority_queue = (
+        sqs.get_queue_by_name(QueueName=PRIORITY_QUEUE) if PRIORITY_QUEUE else None
+    )
 
     if priority_queue:
         logger.info(
@@ -40,54 +47,65 @@ def start_monitoring():
 
 
 def _run_standard_loop(incoming_queue, signal_handler):
-    """Original polling behaviour — unchanged."""
+    """Single-queue polling: process everything received, sleep only when idle."""
     while not signal_handler.cancellation_requested():
-        message_received = False
-        for message in incoming_queue.receive_messages(WaitTimeSeconds=20, MaxNumberOfMessages=10):
-            if message and not signal_handler.cancellation_requested():
-                message_received = True
-                try:
-                    if _handle_message(message):
-                        message.delete()
-                except Exception:
-                    e = traceback.format_exc()
-                    logger.error(f"Error processing message: {e}")
-                else:
-                    message_received = False
+        messages = incoming_queue.receive_messages(
+            WaitTimeSeconds=20, MaxNumberOfMessages=10
+        )
+        if messages:
+            for message in messages:
+                if signal_handler.cancellation_requested():
+                    break
+                _process_single_message(message)
+            continue  # Poll again immediately while there is work flowing.
 
-        if not message_received and not signal_handler.cancellation_requested():
+        if not signal_handler.cancellation_requested():
             time.sleep(MONITOR_SLEEP_SECS)
 
 
 def _run_priority_loop(priority_queue, standard_queue, signal_handler):
     """Priority-first polling. Drains the priority queue before touching the standard queue.
 
-    Uses WaitTimeSeconds=2 on the standard queue so a new priority item is visible
-    within ~2 seconds rather than waiting up to 20 seconds.
-    MaxNumberOfMessages=1 throughout so the priority queue is re-checked after every job.
+    Priority queue fetches max 5 for slightly faster processing.
+    Polling cadence matches the standard loop (20s long-poll, then
+    MONITOR_SLEEP_SECS when idle). Batches of up to 10 throughout; the priority
+    queue is re-checked between batches, so a priority item's worst-case pickup
+    is one standard batch (up to 10 jobs) plus, when idle, ~20s + MONITOR_SLEEP_SECS.
     """
     while not signal_handler.cancellation_requested():
         # Non-blocking check of priority queue first.
         priority_messages = priority_queue.receive_messages(
-            WaitTimeSeconds=0, MaxNumberOfMessages=1
+            WaitTimeSeconds=0, MaxNumberOfMessages=5
         )
         if priority_messages:
-            logger.info("Processing message from priority queue")
-            _process_single_message(priority_messages[0])
+            logger.info(
+                f"Processing {len(priority_messages)} message(s) from priority queue"
+            )
+            for message in priority_messages:
+                if signal_handler.cancellation_requested():
+                    break
+                _process_single_message(message)
             continue  # Re-check priority queue before touching standard queue.
 
         if signal_handler.cancellation_requested():
             break
 
-        # Priority queue empty — short-poll the standard queue.
-        # WaitTimeSeconds=2 keeps priority latency to ~2 seconds vs up to 20 with a full long-poll.
+        # Priority queue empty — long-poll the standard queue.
         standard_messages = standard_queue.receive_messages(
-            WaitTimeSeconds=2, MaxNumberOfMessages=1
+            WaitTimeSeconds=20, MaxNumberOfMessages=10
         )
         if standard_messages:
-            logger.info("Processing message from standard queue")
-            _process_single_message(standard_messages[0])
-        # No explicit sleep: WaitTimeSeconds=2 provides back-off when both queues are idle.
+            logger.info(
+                f"Processing {len(standard_messages)} message(s) from standard queue"
+            )
+            for message in standard_messages:
+                if signal_handler.cancellation_requested():
+                    break
+                _process_single_message(message)
+            continue
+
+        if not signal_handler.cancellation_requested():
+            time.sleep(MONITOR_SLEEP_SECS)
 
 
 def _process_single_message(message):
