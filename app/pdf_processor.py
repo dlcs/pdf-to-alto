@@ -24,6 +24,10 @@ from app.settings import (
 
 s3 = get_aws_client("s3")
 
+# Minimum fraction of the page an embedded image must cover for its pixel
+# dimensions to be used as the rescale target (i.e. the page is a scan)
+FULL_PAGE_IMAGE_COVERAGE = 0.8
+
 
 class PDFProcessor:
     def __init__(self, pdf_location: str, pdf_identifier: str, output_location: str):
@@ -67,7 +71,9 @@ class PDFProcessor:
             self._upload_to_s3()
             return True
         except subprocess.CalledProcessError as cpe:
-            stderr = cpe.stderr.decode(errors="replace").strip() if cpe.stderr else "<empty>"
+            stderr = (
+                cpe.stderr.decode(errors="replace").strip() if cpe.stderr else "<empty>"
+            )
             logger.error(
                 f"Error extracting ALTO from PDF: {traceback.format_exc()}pdfalto stderr: {stderr}"
             )
@@ -95,7 +101,7 @@ class PDFProcessor:
                 for chunk in download_request.iter_content(DOWNLOAD_CHUNK_SIZE):
                     file.write(chunk)
 
-            with open(marker_file, 'w') as marker:
+            with open(marker_file, "w") as marker:
                 marker.write(f"id:{self.pdf_identifier}, src:{self.pdf_location}")
             return True
         except Exception as download_exception:
@@ -118,7 +124,7 @@ class PDFProcessor:
             if PREPEND_ID:
                 xml_file = f"{self.pdf_identifier}-{xml_file}"
             output = Path(alto_folder, xml_file)
-            command = f"/usr/bin/pdfalto -readingOrder -noImage -f {page_num} -l {page_num} {pdf} {output}"
+            command = f"/usr/bin/pdfalto -readingOrder -onlyGraphsCoord -f {page_num} -l {page_num} {pdf} {output}"
             logger.debug(f"running {command}")
             subprocess.run(command, shell=True, check=True, stdout=PIPE, stderr=PIPE)
 
@@ -140,15 +146,28 @@ class PDFProcessor:
 
         pdf_addrs = {}
         for i in range(len(doc)):
-            found_dimensions = False
-            for img in doc.get_page_images(i):
-                xref = img[0]
-                pix = fitz.Pixmap(doc, xref)
-                pdf_addrs[i] = [pix.w, pix.h]
-                found_dimensions = True
+            page = doc[i]
+            page_area = page.rect.width * page.rect.height
 
-            if not found_dimensions:
-                page = doc[i]
+            # For scanned pages the ALTO should match the scan's pixel
+            # dimensions. Find the image with the largest single placement on
+            # the page, ignoring small images (decorations, masks etc.)
+            best_coverage = 0.0
+            scan_dimensions = None
+            for img in doc.get_page_images(i):
+                xref, pixel_w, pixel_h = img[0], img[2], img[3]
+                for rect in page.get_image_rects(xref):
+                    coverage = (rect.width * rect.height) / page_area
+                    if coverage > best_coverage:
+                        best_coverage = coverage
+                        scan_dimensions = [pixel_w, pixel_h]
+
+            if scan_dimensions and best_coverage >= FULL_PAGE_IMAGE_COVERAGE:
+                logger.debug(
+                    f"Page {i} is covered by an image ({best_coverage:.0%}), using its dimensions"
+                )
+                pdf_addrs[i] = scan_dimensions
+            else:
                 pdf_addrs[i] = [int(page.rect.width), int(page.rect.height)]
 
         return pdf_addrs
