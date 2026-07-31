@@ -1,5 +1,3 @@
-version: '3'
-
 volumes:
   localstack_tmp: { }
 
@@ -15,3 +13,11 @@ services:
       - LOCALSTACK_HOST=localstack
     volumes:
       - "localstack_tmp:/tmp/localstack"
+    healthcheck:
+      # Not "healthy" until the ready.d seed script has actually created the queues,
+      # so dependents don't start polling SQS before the resources exist.
+      test: [ "CMD", "awslocal", "sqs", "get-queue-url", "--queue-name", "priority", "--region", "eu-west-1" ]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
