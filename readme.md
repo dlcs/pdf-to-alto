@@ -83,7 +83,8 @@ docker run -it --rm --name pdf-to-alto \
   opt/app/app/pdf_processor.py https://text.example/test.pdf my-pdf-identifier s3://pdf-bucket/alto
 ```
 
-_Note: Building pdfalto from source takes a few minutes_
+> [!Note]
+> Building pdfalto from source takes a few minutes
 
 ### LocalStack
 
