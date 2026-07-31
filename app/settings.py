@@ -15,6 +15,7 @@ PREPEND_ID = _get_boolean("PREPEND_ID", "True")
 # AWS
 REGION = os.environ.get("AWS_REGION", "eu-west-1")
 INCOMING_QUEUE = os.environ.get("INCOMING_QUEUE")
+PRIORITY_QUEUE = os.environ.get("PRIORITY_QUEUE")  # Optional. Enables priority-first polling when set.
 COMPLETED_TOPIC_ARN = os.environ.get("COMPLETED_TOPIC_ARN")
 
 # LocalStack
