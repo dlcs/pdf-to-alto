@@ -47,7 +47,7 @@ This is a Python script that utilises the following libraries:
 The following environment variables can be used to configure the app:
 
 | Env Var             | Description                                                          | Default               |
-|---------------------|----------------------------------------------------------------------|-----------------------|
+| ------------------- | -------------------------------------------------------------------- | --------------------- |
 | DOWNLOAD_CHUNK_SIZE | Chunk size for downloading PDF                                       | 2048                  |
 | WORKING_FOLDER      | Local working folder for storing generated files                     | ./work                |
 | REMOVE_WORK_DIR     | Whether to clean up working dir on completion                        | True                  |
@@ -55,6 +55,7 @@ The following environment variables can be used to configure the app:
 | MONITOR_SLEEP_SECS  | How long to sleep long polling operations if no messages received    | 30                    |
 | AWS_REGION          | AWS region being used                                                | eu-west-1             |
 | INCOMING_QUEUE      | The name of the SQS queue to monitor for incoming messages. Required |                       |
+| PRIORITY_QUEUE      | Optional name of the SQS queue to monitor for *priority* messages    |                       |
 | COMPLETED_TOPIC_ARN | The ARN of a topic to post completion notifications to               |                       |
 | LOCALSTACK          | If using LocalStack                                                  | False                 |
 | LOCALSTACK_ADDRESS  | Address for LocalStack instance                                      | http://localhost:4566 |
