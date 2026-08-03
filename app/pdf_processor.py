@@ -20,6 +20,7 @@ from app.settings import (
     REMOVE_WORK_DIR,
     WORKING_FOLDER,
     PREPEND_ID,
+    headers_for,
 )
 
 s3 = get_aws_client("s3")
@@ -94,7 +95,13 @@ class PDFProcessor:
 
     def _download_pdf(self, target_file: Path, marker_file: Path):
         try:
-            download_request = requests.get(self.pdf_location, stream=True)
+            headers = headers_for(self.pdf_location)
+            if headers:
+                logger.debug(f"Adding optional headers: {', '.join(headers)}")
+
+            download_request = requests.get(
+                self.pdf_location, stream=True, headers=headers
+            )
             download_request.raise_for_status()
 
             with open(target_file, "wb") as file:
