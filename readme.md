@@ -62,6 +62,24 @@ The following environment variables can be used to configure the app:
 
 (See [.env.dist](/.env.dist) for sample .env file)
 
+### Optional request headers
+
+Extra headers can be added to the PDF download request. The header name is taken from the env var
+name; an optional `OPTIONAL_HOSTS_<Header-Name>` var limits it to a comma-delimited list of
+hostnames (matched exactly, so `example.com` does *not* cover `api.example.com`). If omitted the header is
+sent to every host.
+
+```bash
+OPTIONAL_HEADERS_X-My-Header=secret
+OPTIONAL_HOSTS_X-My-Header=example.com,localhost
+
+OPTIONAL_HEADERS_X-Api-Key=abc123    # no hosts set, sent to all
+```
+
+> [!Note]
+> Hosts are matched against the URL in the message. If that URL redirects to another host `requests`
+> will carry the header over to it.
+
 ## Running Locally
 
 There is a multi-stage Dockerfile that builds the `pdfalto` binary and copies it to a new stage.
